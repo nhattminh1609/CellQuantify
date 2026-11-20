@@ -18,6 +18,13 @@ def sigmoid(x):
     return out
 
 
+def softmax(x, axis=0):
+    """Numerically stable softmax along given axis."""
+    x = np.asarray(x, dtype=np.float32)
+    e_x = np.exp(x - np.max(x, axis=axis, keepdims=True))
+    return e_x / np.sum(e_x, axis=axis, keepdims=True)
+
+
 def preprocess(img_bgr, input_w, input_h):
     """Return (resized RGB uint8 image, NCHW float32 tensor in [0, 1])."""
     img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)

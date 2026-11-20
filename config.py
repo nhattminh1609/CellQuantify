@@ -35,13 +35,16 @@ MODE1_CONF_THRESHOLD = 0.5              # lowered from 0.8 to reliably detect ce
 MODE1_MIN_COMPONENT_AREA = 5            # px (model input space)
 
 MODE2_CONF_THRESHOLD = 0.25             # default threshold for Mode 2
-MODE2_UNDEFINE_CONF_THRESHOLD = 0.40    # elevated threshold to prevent spurious undefined false positives
-MODE2_UNDEFINE_MIN_AREA = 20            # px (filter out background speckle noise)
+MODE2_UNDEFINE_CONF_THRESHOLD = 0.15    # threshold for undefined label under 4-class Softmax
+MODE2_UNDEFINE_MIN_AREA = 15            # px
+
+# 4-class Softmax architecture (Index 0: Background, Index 1: A549, Index 2: NK, Index 3: Undefine)
+MODE2_SOFTMAX_CLASSES = ["background", "a549", "nk", "undefine"]
 
 MODE2_CLASS_CONF_THRESHOLDS = {
-    "a549": 0.25,                       # epithelial cancer cells
-    "nk": 0.20,                         # red fluorescent NK cells
-    "undefine": MODE2_UNDEFINE_CONF_THRESHOLD  # selective threshold for genuine ambiguous/contact cells
+    "a549": 0.6,                       # epithelial cancer cells (channel 1 in 4-class softmax)
+    "nk": 0.5,                         # red fluorescent NK cells (channel 2 in 4-class softmax)
+    "undefine": MODE2_UNDEFINE_CONF_THRESHOLD  # contact/intermediate cells (channel 3 in 4-class softmax)
 }
 
 MODE2_MIN_COMPONENT_AREA = 8            # px (default min area)

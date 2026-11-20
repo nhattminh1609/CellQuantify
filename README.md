@@ -29,7 +29,7 @@ In cell biology and cancer immunotherapy research, $10\times 10$ ($100$ wells) m
 
 **CellApp** addresses core automated bioimaging challenges:
 1. **Automated Microwell Grid Alignment (Deskew & Crop):** Processes bright-field images to locate well centers using an adaptive multi-pass Hough transform, accurately computes rotation skew, and crops the $10\times 10$ microwell array.
-2. **Deep Learning Segmentation (ONNX Runtime):** Runs high-throughput neural network inference across CPU and GPU hardware backends with zero-latency threading.
+2. **Deep Learning Segmentation (ONNX Runtime):** Runs optimized neural network inference via lightweight CPU execution with zero-latency background threading.
 3. **Cluster Splitting (CLAHE Intensity Peaks):** Detects local intensity maxima inside large connected components to reliably count individual cells within tight cellular clusters.
 4. **Multi-Label Immunological Co-Culture Classification:** Simultaneously identifies and differentiates lung carcinoma cells (**A549**), natural killer immune cells (**NK**), and contact-zone / intermediate cells (**Undefined**).
 
@@ -47,7 +47,7 @@ flowchart TD
     E --> F[Cell Counting & Cluster Splitting]
     F --> G[Microwell Coverage & Comparative Delta Analysis]
     
-    D -->|Mode 2| H[Multi-Label 3-Channel ONNX Model]
+    D -->|Mode 2| H[Multi-Label 4-Class Softmax ONNX Model]
     H --> I[Class-Specific Segmentation: A549, NK, Undefined]
     I --> J[Multi-Label Well Association & 200 µm Scale Bar]
 ```
@@ -80,9 +80,9 @@ To achieve robust detection across diverse microscope imaging conditions, preven
 1. **Autofluorescence Pedestal Baseline Subtraction:**
    - In fluorescence microscopy, unspecific autofluorescence creates an elevated pedestal baseline (~15–40 intensity). Without correction, neural segmentation models can saturate across the whole frame, causing all cells to merge into a single border-spanning mass that gets rejected by artifact filters (resulting in 0 cell counts).
    - An adaptive 5th percentile subtraction per channel gently pulls the pedestal floor down near zero, reliably unveiling faint and dim cells across all image batches without affecting high-confluence colonies.
-2. **Competitive Dominance Suppression for Undefined False Positives:**
-   - Evaluated independently, intermediate class channels can co-activate across strong cancer cells.
-   - Enforces mutual exclusion: a pixel is assigned to `Undefined` only if `prob[undefine] > 0.40` AND `prob[undefine] >= prob[a549]` AND `prob[undefine] >= prob[nk]`. This completely stops cyan undefined halos from falsely overwriting genuine green A549 cancer cells.
+2. **4-Class Softmax Mutual Exclusion (Background, A549, NK, Undefine):**
+   - Incorporates a dedicated Background class (index 0) along with A549 (1), NK (2), and Undefined (3) into a single normalized probability distribution ($\sum_{c=0}^3 P_c = 1.0$).
+   - Completely eliminates multi-label co-activation and spurious undefined false positives over genuine A549 cancer cells without fragile heuristic competition rules.
 3. **Cell-Scale Adaptive Filtering (`MODE2_CLASS_MIN_AREAS`):**
    - Natural killer cells are small lymphocytes ($7 - 10\,\mu\text{m}$ diameter, corresponding to $10 - 25\text{ px}^2$ at 640x640 resolution).
    - Class-specific area thresholds (`nk: 6 px`, `undefine: 20 px`, `a549: 15 px`) prevent small isolated cells from being discarded as noise while filtering non-cellular debris and speckle artifacts.

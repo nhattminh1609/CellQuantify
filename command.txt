@@ -1,1 +1,1 @@
-pyinstaller --name "nothing" --noconsole --add-data="models;models" main.py
+pyinstaller --name "CellQuantify" --noconsole --add-data="models;models" --add-data="ui/common/checkbox_checked.png;ui/common" main.py

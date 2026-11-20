@@ -10,10 +10,8 @@ class ONNXModel:
     def __init__(self, model_path, providers=None):
         try:
             if providers is None:
-                # Prefer GPU when available, always keep CPU as fallback.
-                available = ort.get_available_providers()
-                preferred = ["CUDAExecutionProvider", "DmlExecutionProvider", "CPUExecutionProvider"]
-                providers = [p for p in preferred if p in available] or available
+                # Strictly CPU execution for lightweight, 100% portable, and deterministic performance
+                providers = ["CPUExecutionProvider"]
             self.session = ort.InferenceSession(model_path, providers=providers)
 
             input_info = self.session.get_inputs()[0]
