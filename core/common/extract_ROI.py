@@ -50,49 +50,60 @@ def group_coordinates(coords, tolerance=15, min_points=2, max_gap=config.GROUP_M
 def estimate_skew_angle(coords, tolerance=config.SKEW_ROW_TOLERANCE):
     """Estimate the grid rotation (degrees) from detected well centres.
 
-    Points are grouped into rows by their y coordinate; a line is fitted to each
-    row with >= 3 points and the median slope angle is returned.
+    First estimates a coarse lattice orientation from nearest right-hand neighbours
+    so tilted rows remain separable up to +-20 deg, then groups points into rows
+    and returns the median ordinary least-squares row slope angle.
     """
     coords = np.asarray(coords, dtype=np.float64)
     if coords.ndim != 2 or len(coords) < 3:
         return 0.0
-    # Sort by y BEFORE splitting so the split indices refer to the same ordering.
-    coords = coords[np.argsort(coords[:, 1])]
-    rows = np.split(coords, np.where(np.diff(coords[:, 1]) > tolerance)[0] + 1)
+
+    dx = coords[:, 0:1].T - coords[:, 0:1]
+    dy = coords[:, 1:2].T - coords[:, 1:2]
+    dist = np.hypot(dx, dy)
+    valid_nn = (dx > 35.0) & (dist >= 40.0) & (dist <= 74.0) & (np.abs(dy) <= dx * np.tan(np.radians(20.0)))
+    coarse_rad = float(np.median(np.arctan2(dy[valid_nn], dx[valid_nn]))) if np.any(valid_nn) else 0.0
+
+    c_ang, s_ang = np.cos(-coarse_rad), np.sin(-coarse_rad)
+    rot_coords = np.column_stack([c_ang * coords[:, 0] - s_ang * coords[:, 1],
+                                  s_ang * coords[:, 0] + c_ang * coords[:, 1]])
+    rot_coords = rot_coords[np.argsort(rot_coords[:, 1])]
+    rows = np.split(rot_coords, np.where(np.diff(rot_coords[:, 1]) > tolerance)[0] + 1)
     angles = []
     for row in rows:
         mean_y = np.mean(row[:, 1])
-        row_points = coords[np.abs(coords[:, 1] - mean_y) <= tolerance]
+        row_points = rot_coords[np.abs(rot_coords[:, 1] - mean_y) <= tolerance]
         if len(row_points) >= 3 and np.ptp(row_points[:, 0]) > 0:
             slope, _ = np.polyfit(row_points[:, 0], row_points[:, 1], 1)
-            angles.append(np.arctan(slope))
+            angles.append(coarse_rad + np.arctan(slope))
     if not angles:
-        return 0.0
+        return float(np.degrees(coarse_rad))
     return float(np.degrees(np.median(angles)))
 
 
 def extract_perfect_grid(coords, raw_coords, expected=config.GRID_SIZE):
     if len(coords) < 2:
         return list(coords)
-    coords = np.sort(coords)
-    valid_diffs = np.diff(coords)[np.diff(coords) > config.GRID_MIN_STEP]
+    coords = np.sort(np.asarray(coords, dtype=np.float64))
+    diffs = np.diff(coords)
+    valid_diffs = diffs[diffs > config.GRID_MIN_STEP]
     if len(valid_diffs) == 0:
         return list(coords)
-    base_step = np.median(valid_diffs)
-    best_grid, max_score = [], -1
+    base_step = float(np.median(valid_diffs))
+    raw_arr = np.asarray(raw_coords, dtype=np.float64)
+    steps = base_step + np.linspace(-4.0, 4.0, 33)
+    idx_vec = np.arange(expected, dtype=np.float64)
+    best_grid, max_score = [], -1.0
     for anchor in coords:
         for anchor_idx in range(expected):
-            for step_adj in np.linspace(-4.0, 4.0, 9):
-                current_step = base_step + step_adj
-                theoretical_grid = [anchor - anchor_idx * current_step + i * current_step for i in range(expected)]
-                tolerance = current_step * 0.35
-                score = 0
-                for raw_val in raw_coords:
-                    min_dist = min([abs(raw_val - t_val) for t_val in theoretical_grid])
-                    if min_dist < tolerance:
-                        score += (1.0 - (min_dist / tolerance))
-                if score > max_score:
-                    max_score, best_grid = score, theoretical_grid
+            grids = (anchor - anchor_idx * steps[:, None]) + idx_vec[None, :] * steps[:, None]
+            tols = steps[:, None] * 0.35
+            min_dists = np.min(np.abs(grids[:, :, None] - raw_arr[None, None, :]), axis=1)
+            scores = np.sum(np.maximum(1.0 - (min_dists / tols), 0.0), axis=1)
+            best_idx = int(np.argmax(scores))
+            if scores[best_idx] > max_score:
+                max_score = float(scores[best_idx])
+                best_grid = grids[best_idx].tolist()
     return best_grid
 
 
